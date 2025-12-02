@@ -105,7 +105,7 @@ export default function MusicRecommender() {
                   whileTap={{ scale: 0.95 }}
                   onClick={handleSubmit}
                   disabled={loading || !song.trim()}
-                  className="mr-2 px-8 py-3 bg-linear-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl font-semibold text-white transition-all duration-300 shadow-lg hover:shadow-xl hover:shadow-emerald-500/25 flex items-center gap-2"
+                  className="mr-2 px-8 py-1 bg-linear-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl font-semibold text-white transition-all duration-300 shadow-lg hover:shadow-xl hover:shadow-emerald-500/25 flex items-center gap-2"
                 >
                   {loading ? (
                     <motion.div
@@ -120,7 +120,7 @@ export default function MusicRecommender() {
                     </motion.div>
                   ) : (
                     <>
-                      <Zap className="w-5 h-5" />
+                      <Zap className="w-7 h-7" />
                       Find Similar
                     </>
                   )}

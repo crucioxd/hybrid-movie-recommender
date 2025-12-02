@@ -104,7 +104,7 @@ export default function MovieRecommender() {
                   whileTap={{ scale: 0.95 }}
                   onClick={handleSubmit}
                   disabled={loading || !movie.trim()}
-                  className="mr-2 px-8 py-3 bg-linear-to-r from-purple-500 to-pink-500 hover:from-purple-400 hover:to-pink-400 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl font-semibold text-white transition-all duration-300 shadow-lg hover:shadow-xl hover:shadow-purple-500/25 flex items-center gap-2"
+                  className="mr-2 px-8 py-1 bg-linear-to-r from-purple-500 to-pink-500 hover:from-purple-400 hover:to-pink-400 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl font-semibold text-white transition-all duration-300 shadow-lg hover:shadow-xl hover:shadow-purple-500/25 flex items-center gap-2"
                 >
                   {loading ? (
                     <motion.div
@@ -119,7 +119,7 @@ export default function MovieRecommender() {
                     </motion.div>
                   ) : (
                     <>
-                      <Zap className="w-5 h-5" />
+                      <Zap className="w-7 h-7" />
                       Find Similar
                     </>
                   )}

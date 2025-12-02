@@ -22,7 +22,7 @@ export default function App() {
   const tabs = [
     {
       id: "hybrid",
-      label: "Quantum AI",
+      label: "VibeFusion ",
       component: <HybridRecommender />,
       icon: <Sparkles className="w-5 h-5" />,
       color: "from-cyan-400 via-blue-400 to-purple-500",
@@ -31,7 +31,7 @@ export default function App() {
     },
     {
       id: "movie",
-      label: "Cinema AI",
+      label: "CineSense",
       component: <MovieRecommender />,
       icon: <Film className="w-5 h-5" />,
       color: "from-purple-400 via-pink-400 to-rose-500",
@@ -40,7 +40,7 @@ export default function App() {
     },
     {
       id: "music",
-      label: "Audio AI",
+      label: "TuneSense",
       component: <MusicRecommender />,
       icon: <Music className="w-5 h-5" />,
       color: "from-emerald-400 via-teal-400 to-cyan-500",
@@ -100,9 +100,6 @@ export default function App() {
               <Cpu className="w-5 h-5 text-purple-400 animate-pulse" />
               <Satellite className="w-5 h-5 text-emerald-400 animate-pulse" />
             </div>
-            <span className="text-sm font-medium text-gray-300">
-              Neural Recommender System v2.1
-            </span>
           </motion.div>
 
           <motion.div
@@ -118,13 +115,12 @@ export default function App() {
               <span className="text-white ml-4">MATRIX</span>
             </h1>
             <p className="text-xl text-gray-400 max-w-2xl mx-auto leading-relaxed">
-              Advanced AI-powered entertainment discovery across 50K+ movies and
-              songs
+              AI-powered entertainment discovery across 50K+ movies and songs
             </p>
           </motion.div>
 
           {/* Live Stats Bar */}
-          <motion.div
+          {/* <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.3 }}
@@ -145,7 +141,7 @@ export default function App() {
               <div className="text-2xl font-bold text-emerald-300">99.8%</div>
               <div className="text-sm text-gray-400 mt-1">Accuracy Rate</div>
             </div>
-          </motion.div>
+          </motion.div> */}
         </motion.header>
 
         {/* Tab Navigation - Glass Morphism */}
@@ -262,7 +258,7 @@ export default function App() {
                         {tabs.find((t) => t.id === activeTab)?.label}
                       </h2>
                       <p className="text-sm text-gray-300">
-                        Real-time neural network analysis
+                        Best Recommendations for You
                       </p>
                     </div>
                   </div>
@@ -310,28 +306,20 @@ export default function App() {
                 <Grid3x3 className="w-6 h-6 text-cyan-400" />
               </div>
               <div>
-                <div className="font-bold text-white">
-                  Quantum Recommender v2.1
-                </div>
-                <div className="text-sm text-gray-500">
-                  Powered by Deep Neural Networks
-                </div>
+                <div className="text-sm text-gray-500">Made By Puneet</div>
               </div>
             </div>
 
             <div className="text-center">
               <div className="text-gray-400 text-sm">
                 <span className="text-white font-medium">
-                  © 2024 VibeMatrix
+                  © 2025 VibeMatrix
                 </span>
                 <span className="mx-3 text-gray-600">•</span>
                 <span>Semantic AI Engine</span>
               </div>
-              <div className="text-xs text-gray-600 mt-2">
-                Processing latency: &lt;200ms • Uptime: 99.99%
-              </div>
             </div>
-
+            {/* 
             <div className="flex items-center gap-4">
               <div className="text-right">
                 <div className="text-xs text-gray-500">Connected Users</div>
@@ -348,7 +336,7 @@ export default function App() {
                   />
                 ))}
               </div>
-            </div>
+            </div> */}
           </div>
         </motion.footer>
       </div>

@@ -3,6 +3,8 @@ import axios from "axios";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Search,
+  Film,
+  Music,
   Sparkles,
   Loader2,
   Play,
@@ -70,7 +72,7 @@ export default function HybridRecommender() {
             <div className="inline-flex items-center gap-3 mb-4 px-4 py-2 bg-cyan-500/10 rounded-full border border-cyan-500/30">
               <Brain className="w-4 h-4 text-cyan-400" />
               <span className="text-sm font-medium text-cyan-300">
-                Quantum Hybrid Engine
+                Hybrid Recommendation Engine
               </span>
             </div>
             <h3 className="text-3xl font-bold text-white mb-3">
@@ -104,7 +106,7 @@ export default function HybridRecommender() {
                   whileTap={{ scale: 0.95 }}
                   onClick={handleSubmit}
                   disabled={loading || !query.trim()}
-                  className="mr-2 px-8 py-3 bg-linear-to-r from-cyan-500 to-blue-500 hover:from-cyan-400 hover:to-blue-400 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl font-semibold text-white transition-all duration-300 shadow-lg hover:shadow-xl hover:shadow-cyan-500/25 flex items-center gap-2"
+                  className="mr-2 px-8 py-1 bg-linear-to-r from-cyan-500 to-blue-500 hover:from-cyan-400 hover:to-blue-400 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl font-semibold text-white transition-all duration-300 shadow-lg hover:shadow-xl hover:shadow-cyan-500/25 flex items-center gap-2"
                 >
                   {loading ? (
                     <motion.div
@@ -119,7 +121,7 @@ export default function HybridRecommender() {
                     </motion.div>
                   ) : (
                     <>
-                      <Zap className="w-5 h-5" />
+                      <Zap className="w-8 h-8" />
                       Generate Matches
                     </>
                   )}
@@ -246,7 +248,7 @@ export default function HybridRecommender() {
               <div>
                 <h3 className="text-2xl font-bold text-white flex items-center gap-3">
                   <Sparkles className="w-6 h-6 text-cyan-400" />
-                  Neural Recommendations
+                  Here are your recommendations
                   <span className="text-sm font-normal px-3 py-1 bg-cyan-400/10 text-cyan-300 rounded-full">
                     {results.length} matches found
                   </span>
@@ -425,11 +427,11 @@ export default function HybridRecommender() {
             </div>
             <div className="space-y-3">
               <h3 className="text-2xl font-bold text-white">
-                No Neural Patterns Found
+                No Patterns Found
               </h3>
               <p className="text-gray-400">
-                Our quantum algorithm couldn't find cross-media matches for your
-                query. Try different keywords or explore specific genres.
+                Our algorithm couldn't find cross-media matches for your query.
+                Try different keywords or explore specific genres.
               </p>
               <button
                 onClick={() => setQuery("")}
