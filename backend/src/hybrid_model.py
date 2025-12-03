@@ -2,165 +2,245 @@ import os
 import pickle
 import numpy as np
 import faiss
-
 from sentence_transformers import SentenceTransformer
 
 
 class HybridModel:
-    def __init__(self,
-                 model_path="models/hybrid/faiss_index.bin",
-                 mapping_path="models/hybrid/id_mapping.pkl",
-                 embed_model="all-MiniLM-L6-v2",
-                 audio_feature_dim=8):
+    def __init__(
+        self,
+        model_path="../models/hybrid/faiss_index.bin",
+        mapping_path="../models/hybrid/id_mapping.pkl",
+        embed_model="all-MiniLM-L6-v2",
+        audio_feature_dim=8
+    ):
 
         self.model_path = model_path
         self.mapping_path = mapping_path
         self.audio_feature_dim = audio_feature_dim
 
-        # --- load text embedding model ---
+        # ------- Load embedder -------
         self.embedder = SentenceTransformer(embed_model)
 
-        # --- load FAISS index ---
+        # ------- Load FAISS index -------
         if not os.path.exists(self.model_path):
             raise FileNotFoundError(
-                f"FAISS index missing at {self.model_path}")
+                f"Missing FAISS index at {self.model_path}")
         self.index = faiss.read_index(self.model_path)
 
-        # --- load ID mapping (movies + music) ---
+        # Index metric
+        try:
+            self.metric = self.index.metric_type
+        except:
+            self.metric = faiss.METRIC_INNER_PRODUCT
+
+        # ------- Load mapping -------
         if not os.path.exists(self.mapping_path):
             raise FileNotFoundError(
-                f"ID mapping missing at {self.mapping_path}")
+                f"Missing id_mapping.pkl at {self.mapping_path}")
 
         with open(self.mapping_path, "rb") as f:
             self.mapping = pickle.load(f)
 
+        # Canonical representative fields
+        self.canonical_count = self.mapping["canonical_count"]
+        self.canonical_titles = self.mapping["canonical_titles"]
+        self.canonical_types = self.mapping["canonical_types"]
+        self.variants = self.mapping["variants"]
+        self.meta = self.mapping["canonical_meta"]
+
+        # For fallback lookups
+        self.movies = self.mapping["movies"]
+        self.music = self.mapping["music"]
         self.movie_count = self.mapping["movie_count"]
         self.music_count = self.mapping["music_count"]
-        self.movie_titles = self.mapping["movies"]
-        self.music_titles = self.mapping["music"]
 
-        # expected vector dimension
         self.faiss_dim = self.index.d
-        print(f"[HybridModel] FAISS index dimension d = {self.faiss_dim}")
+        print(
+            f"[HybridModel] Loaded canonical FAISS index, dim={self.faiss_dim}")
 
-    # ------------------------------------------------------------
-    #  Create query embedding (MUST match training: text + audio)
-    # ------------------------------------------------------------
+        # compute popularity/year ranges for normalization
+        pops = [v.get("popularity", 0) for v in self.meta.values()]
+        years = [v.get("year") for v in self.meta.values() if v.get("year")]
 
+        self.max_pop = max(pops) if pops else 1.0
+        self.min_year = min(years) if years else 1900
+        self.max_year = max(years) if years else 2024
+
+    # --------------------------------------------------------------------
+    # Embedding creation (same as training)
+    # --------------------------------------------------------------------
     def encode_query(self, text: str):
-        """
-        Output vector MUST be exactly the same dimension FAISS was built with.
-        Training pipeline:
-            384-dim MiniLM text embedding (L2 normalized)
-          + 8-dim audio feature padding
-          = 392 dims total
-        """
-
-        # 1. Compute MiniLM embedding (384)
         text_emb = self.embedder.encode(text).astype("float32")
 
-        # match training: L2 normalize
         norm = np.linalg.norm(text_emb)
         if norm != 0:
             text_emb /= norm
 
-        # 2. Pad zeros for audio dims (8)
         audio_pad = np.zeros(self.audio_feature_dim, dtype="float32")
+        final_emb = np.concatenate([text_emb, audio_pad])
 
-        # 3. Final hybrid embedding
-        final_vec = np.concatenate([text_emb, audio_pad])
+        assert final_emb.shape[0] == self.faiss_dim, \
+            f"Vector mismatch — expected {self.faiss_dim}, got {final_emb.shape[0]}"
 
-        # Dimension check
-        assert final_vec.shape[0] == self.faiss_dim, \
-            f"Expected {self.faiss_dim}, got {final_vec.shape[0]}"
+        return final_emb
 
-        return final_vec
+    # --------------------------------------------------------------------
+    # Convert FAISS score to similarity (if metric=L2)
+    # --------------------------------------------------------------------
+    def _to_similarity(self, d):
+        if self.metric == faiss.METRIC_INNER_PRODUCT:
+            return float(d)
+        else:
+            return 1.0 / (1.0 + float(d))
 
-    # ------------------------------------------------------------
-    #  Hybrid search
-    # ------------------------------------------------------------
+    # --------------------------------------------------------------------
+    # Rerank by popularity + recency
+    # --------------------------------------------------------------------
+    def _rerank(self, items):
+        alpha = 0.75  # semantic score
+        beta = 0.20   # popularity
+        gamma = 0.05  # recency
 
-    def search(self, query: str, top_k=10):
-        q_emb = self.encode_query(query)
+        # normalize semantic sims
+        sims = np.array([it["sim"] for it in items])
+        if sims.max() > sims.min():
+            sims_norm = (sims - sims.min()) / (sims.max() - sims.min())
+        else:
+            sims_norm = sims
 
-        q_emb = np.array([q_emb], dtype="float32")  # faiss expects 2D
+        for i, item in enumerate(items):
+            meta = self.meta.get(item["cid"], {})
+            pop = meta.get("popularity", 0) / (self.max_pop or 1)
+            year = meta.get("year")
+            rec = 0
+            if year:
+                rec = (year - self.min_year) / \
+                    (self.max_year - self.min_year + 1e-9)
 
-        D, I = self.index.search(q_emb, top_k)
+            item["final_score"] = alpha * \
+                sims_norm[i] + beta * pop + gamma * rec
+
+        return sorted(items, key=lambda x: x["final_score"], reverse=True)
+
+    # --------------------------------------------------------------------
+    # MAIN SEARCH METHOD
+    # --------------------------------------------------------------------
+    def search(self, query: str, top_k=10, include_variants=False):
+
+        q_vec = self.encode_query(query)
+        q_vec = np.array([q_vec], dtype="float32")
+
+        # ask more results first for rerank diversity
+        request_k = min(self.canonical_count, top_k * 3)
+
+        D, I = self.index.search(q_vec, request_k)
+        D = D[0]
         I = I[0]
 
         results = []
-        for idx in I:
-            if idx < self.movie_count:
-                results.append({
-                    "title": self.movie_titles[idx],
-                    "type": "movie",
-                    "idx": int(idx)
-                })
+        for score, cid in zip(D, I):
+            cid = int(cid)
+            if cid < 0 or cid >= self.canonical_count:
+                continue
+
+            title = self.canonical_titles[cid]
+            typ = self.canonical_types[cid]
+
+            results.append({
+                "cid": cid,
+                "title": title,
+                "type": typ,
+                "sim": self._to_similarity(score),
+            })
+
+        # rerank
+        results = self._rerank(results)
+
+        # keep only top_k canonical items
+        results = results[:top_k]
+
+        # expand variants if requested
+        if include_variants:
+            for r in results:
+                r["variants"] = self._expand_variants(r["cid"])
+
+        final_output = []
+        for r in results:
+            cid = r["cid"]
+            meta = self.meta.get(cid, {})
+
+            final_output.append({
+                "cid": cid,
+                "title": r["title"],
+                "type": r["type"],
+
+                # UI expects this
+                "score": round(float(r["final_score"]), 4),
+                "confidence": round(float(r["final_score"]), 4),
+
+                # Metadata
+                "year": meta.get("year"),
+                "genre": None,
+                "artist": None,
+                "duration": None,
+
+                # Expand variants only if asked
+                "variants": r.get("variants", [])
+            })
+
+        return final_output
+
+    # --------------------------------------------------------------------
+    # EXPAND VARIANTS (optional, for frontend)
+    # --------------------------------------------------------------------
+    def _expand_variants(self, cid):
+        out = []
+
+        for global_idx in self.variants.get(cid, []):
+            if global_idx < self.movie_count:
+                title = self.movies[global_idx]
+                typ = "movie"
             else:
-                music_idx = idx - self.movie_count
-                results.append({
-                    "title": self.music_titles[music_idx],
-                    "type": "music",
-                    "idx": int(idx)
-                })
+                idx = global_idx - self.movie_count
+                if idx < len(self.music):
+                    title = self.music[idx]
+                else:
+                    title = "Unknown track"
+                typ = "music"
 
-        return results
+            out.append({
+                "global_idx": int(global_idx),
+                "title": title,
+                "type": typ
+            })
 
-    # ------------------------------------------------------------
-    #  Recommend similar by item name
-    # ------------------------------------------------------------
+        return out
 
+    # --------------------------------------------------------------------
+    # Similar items: search using the title itself but exclude exact match
+    # --------------------------------------------------------------------
     def recommend_similar(self, item_title: str, top_k=10):
-        return self.search(item_title, top_k)
+        # Regular search works since canonical index already dedupes
+        return self.search(item_title, top_k=top_k)
 
 
-# ------------------------------------------------------------
-#  Utility: folder creation
-# ------------------------------------------------------------
-
-def ensure_hybrid_folders():
-    os.makedirs("models/hybrid", exist_ok=True)
-    return True
-
-
-# ------------------------------------------------------------
-#  SIMPLE TEST BLOCK (runs only when executed directly)
-# ------------------------------------------------------------
-# if __name__ == "__main__":
-#     print("\n===== Hybrid Model Self-Test =====")
-
-#     try:
-#         model = HybridModel()
-#         print("\nModel loaded successfully!\n")
-
-#         query = "a larger than life sci-fi adventure with stunning visuals"
-#         print(f"Running test search for:\n → '{query}'\n")
-
-#         results = model.search(query, top_k=5)
-
-#         print("Top 5 Results:")
-#         for r in results:
-#             print(f" • [{r['type']}] {r['title']} (index={r['idx']})")
-
-#     except Exception as e:
-#         print("\n[ERROR] Test failed:")
-#         print(e)
+# --------------------------------------------------------------------
+# Self-test
+# --------------------------------------------------------------------
 if __name__ == "__main__":
-    print("\n===== Hybrid Model Self-Test =====")
-
     try:
         model = HybridModel()
-        print("[OK] Model loaded!")
+        print("[OK] Loaded!")
 
-        print("\n--- Music Query Test ---")
-        results = model.search("calm acoustic guitar song", top_k=5)
-        for r in results:
-            print(f"{r['title']} ({r['type']})")
+        print("\nQuery test:")
+        res = model.search("interstellar sci-fi space adventure", top_k=5)
+        for r in res:
+            print(r)
 
-        print("\n--- Specific Song Similarity Test ---")
-        results = model.recommend_similar("Shape of You", top_k=5)
-        for r in results:
-            print(f"{r['title']} ({r['type']})")
+        print("\nSimilar test:")
+        res2 = model.recommend_similar("Shape of You", top_k=5)
+        for r in res2:
+            print(r)
 
     except Exception as e:
         print("[ERROR]", e)
